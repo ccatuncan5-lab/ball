@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>BRGY 688 ZONE-75 LEAGUE</title>
+
+<style>
+body{
+  margin:0;
+  padding:20px;
+  font-family:Arial;
+  background: radial-gradient(circle at top,#0f172a,#020617);
+  color:white;
+  text-align:center;
+}
+
+.header{
+  font-size:28px;
+  font-weight:900;
+  letter-spacing:3px;
+  padding:15px;
+  border-bottom:2px solid #334155;
+  color:#38bdf8;
+}
+
+.board{
+  display:flex;
+  justify-content:center;
+  gap:20px;
+  flex-wrap:wrap;
+  margin-top:20px;
+}
+
+.team{
+  background:#0f172a;
+  border:2px solid #334155;
+  border-radius:20px;
+  width:330px;
+  padding:15px;
+}
+
+.score{
+  font-size:80px;
+  font-weight:900;
+}
+
+.led{
+  font-family:monospace;
+  color:#ff2d2d;
+  text-shadow:0 0 10px red;
+}
+
+.player{
+  background:#1e293b;
+  padding:10px;
+  margin-top:8px;
+  border-radius:10px;
+}
+
+.foulOut{
+  color:red;
+  font-weight:bold;
+}
+
+input{
+  width:100%;
+  text-align:center;
+  padding:6px;
+  border-radius:8px;
+  border:none;
+  margin-bottom:8px;
+}
+
+button{
+  margin:3px;
+  padding:8px;
+  border-radius:8px;
+  border:none;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+.center{
+  background:#020617;
+  border:2px solid #334155;
+  padding:15px;
+  border-radius:20px;
+}
+
+.bigClock{font-size:40px;color:#facc15;font-weight:bold;}
+.shot{font-size:30px;color:#ef4444;}
+
+.reset{
+  margin-top:20px;
+  background:red;
+  color:white;
+  padding:12px;
+  border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">🏀 BRGY 688 ZONE-75 BASKETBALL LEAGUE</div>
+
+<div class="board">
+
+<!-- TEAM A -->
+<div class="team">
+  <input id="teamAName" value="TEAM A">
+  <div class="score led" id="scoreA">0</div>
+
+  <button onclick="addScore('A',1)">+1</button>
+  <button onclick="addScore('A',2)">+2</button>
+  <button onclick="addScore('A',3)">+3</button>
+
+  <div>Timeouts: <span id="toA">5</span></div>
+  <button onclick="useTimeout('A')">Use TO</button>
+
+  <button onclick="addPlayer('A')">+ Player</button>
+  <div id="playersA"></div>
+</div>
+
+<!-- CENTER -->
+<div class="center">
+
+  <div class="bigClock" id="gameClock">10:00</div>
+  <div class="shot" id="shotClock">24</div>
+
+  <select onchange="setQuarter(this.value)">
+    <option value="8">8</option>
+    <option value="10" selected>10</option>
+    <option value="12">12</option>
+  </select>
+
+  <br><br>
+
+  <button onclick="startClock()">START</button>
+  <button onclick="pauseClock()">PAUSE</button>
+  <button onclick="resetClock()">RESET</button>
+  <button onclick="undo()">UNDO</button>
+
+  <div id="possession">🏀 POSSESSION: TEAM A</div>
+</div>
+
+<!-- TEAM B -->
+<div class="team">
+  <input id="teamBName" value="TEAM B">
+  <div class="score led" id="scoreB">0</div>
+
+  <button onclick="addScore('B',1)">+1</button>
+  <button onclick="addScore('B',2)">+2</button>
+  <button onclick="addScore('B',3)">+3</button>
+
+  <div>Timeouts: <span id="toB">5</span></div>
+  <button onclick="useTimeout('B')">Use TO</button>
+
+  <button onclick="addPlayer('B')">+ Player</button>
+  <div id="playersB"></div>
+</div>
+
+</div>
+
+<button class="reset" onclick="resetAll()">RESET</button>
+
+<script>
+
+/* STATE */
+let scoreA=0, scoreB=0;
+let toA=5, toB=5;
+
+let gameSeconds=600;
+let shot=24;
+let quarter=10;
+
+let possessionTeam="A";
+let timer;
+let history=[];
+
+let teams={
+  A:{name:"TEAM A",players:[]},
+  B:{name:"TEAM B",players:[]}
+};
+
+const FOUL_LIMIT=5;
+
+/* TIME FORMAT */
+function gameTimestamp(){
+  return Math.floor(gameSeconds/60)+":"+
+  (gameSeconds%60).toString().padStart(2,"0");
+}
+
+/* SOUND */
+function beep(){
+  new Audio("https://actions.google.com/sounds/v1/alarms/beep_short.ogg").play();
+}
+
+/* CLOCK */
+function startClock(){
+  clearInterval(timer);
+
+  timer=setInterval(()=>{
+    if(gameSeconds<=0){
+      beep();
+      clearInterval(timer);
+      return;
+    }
+
+    gameSeconds--;
+    shot--;
+
+    if(shot<=0){
+      shot=24;
+      beep();
+    }
+
+    renderClock();
+  },1000);
+}
+
+function pauseClock(){ clearInterval(timer); }
+
+function resetClock(){
+  gameSeconds=quarter*60;
+  shot=24;
+  renderClock();
+}
+
+function setQuarter(v){
+  quarter=Number(v);
+  gameSeconds=quarter*60;
+  renderClock();
+}
+
+function renderClock(){
+  document.getElementById("gameClock").innerText =
+    Math.floor(gameSeconds/60)+":"+(gameSeconds%60).toString().padStart(2,"0");
+
+  document.getElementById("shotClock").innerText=shot;
+}
+
+/* SCORE */
+function addScore(t,p){
+  save();
+
+  let teamName = teams[t].name;
+
+  if(t==="A"){
+    scoreA+=p;
+    document.getElementById("scoreA").innerText=scoreA;
+  }else{
+    scoreB+=p;
+    document.getElementById("scoreB").innerText=scoreB;
+  }
+
+  possessionTeam = t;
+
+  document.getElementById("possession").innerText =
+    "🏀 POSSESSION: " + teamName;
+}
+
+/* TIMEOUT */
+function useTimeout(t){
+  save();
+
+  if(t==="A" && toA>0){toA--;document.getElementById("toA").innerText=toA;}
+  if(t==="B" && toB>0){toB--;document.getElementById("toB").innerText=toB;}
+
+  beep();
+}
+
+/* PLAYERS */
+function addPlayer(t){
+  teams[t].players.push({
+    name:"Player",
+    score:0,
+    fouls:0,
+    out:false,
+    logs:[]
+  });
+
+  renderPlayers(t);
+}
+
+function renderPlayers(t){
+  let box=document.getElementById(t==="A"?"playersA":"playersB");
+  box.innerHTML="";
+
+  teams[t].players.forEach((p,i)=>{
+    box.innerHTML+=`
+      <div class="player">
+
+        <input value="${p.name}"
+        onchange="teams['${t}'].players[${i}].name=this.value">
+
+        <div>PTS:${p.score} | F:${p.fouls}</div>
+
+        ${p.out?'<div class="foulOut">FOUL OUT</div>':''}
+
+        <button onclick="pScore('${t}',${i},1)">+1</button>
+        <button onclick="pScore('${t}',${i},2)">+2</button>
+        <button onclick="pScore('${t}',${i},3)">+3</button>
+        <button onclick="pFoul('${t}',${i})">FOUL</button>
+
+        <div style="font-size:10px;color:#aaa">
+          ${p.logs.slice(-3).join("<br>")}
+        </div>
+
+      </div>
+    `;
+  });
+}
+
+/* PLAYER SCORE + TIMESTAMP */
+function pScore(t,i,v){
+  save();
+
+  let p=teams[t].players[i];
+  if(p.out) return;
+
+  p.score+=v;
+  p.logs.push(`+${v} @ ${gameTimestamp()}`);
+
+  addScore(t,v);
+  renderPlayers(t);
+}
+
+/* FOUL + AUTO PAUSE + TIMESTAMP */
+function pFoul(t,i){
+  save();
+
+  let p=teams[t].players[i];
+  if(p.out) return;
+
+  pauseClock();
+
+  p.fouls++;
+
+  if(p.fouls>=FOUL_LIMIT){
+    p.out=true;
+    beep();
+    p.logs.push(`FOUL OUT @ ${gameTimestamp()}`);
+  }else{
+    p.logs.push(`FOUL @ ${gameTimestamp()}`);
+  }
+
+  renderPlayers(t);
+}
+
+/* UNDO */
+function save(){
+  history.push(JSON.stringify({
+    scoreA,scoreB,toA,toB,gameSeconds,shot,possessionTeam,teams
+  }));
+}
+
+function undo(){
+  if(!history.length)return;
+
+  let last=JSON.parse(history.pop());
+
+  scoreA=last.scoreA;
+  scoreB=last.scoreB;
+  toA=last.toA;
+  toB=last.toB;
+  gameSeconds=last.gameSeconds;
+  shot=last.shot;
+  possessionTeam=last.possessionTeam;
+  teams=last.teams;
+
+  document.getElementById("scoreA").innerText=scoreA;
+  document.getElementById("scoreB").innerText=scoreB;
+  document.getElementById("toA").innerText=toA;
+  document.getElementById("toB").innerText=toB;
+
+  renderClock();
+  document.getElementById("possession").innerText =
+    "🏀 POSSESSION: " + teams[possessionTeam].name;
+
+  renderPlayers("A");
+  renderPlayers("B");
+}
+
+/* RESET */
+function resetAll(){
+  location.reload();
+}
+
+</script>
+
+</body>
+</html>
